@@ -1,13 +1,15 @@
 # MPC vs RL for Quadruped Locomotion (Unitree Go2, MuJoCo)
 
+![Go2 walking: MPC (left) vs RL (right)](media/Go2_walking_MPC_vs_RL.gif)
+
+*The same Go2 walking: MPC on the left, RL policy on the right.*
+
 Two ways to make the same Unitree Go2 walk in MuJoCo, compared side by side:
 
 - **Model-based control (MPC):** a hierarchical controller built on a linear time-varying model predictive controller, written from scratch in Python.
 - **Learning-based control (RL):** a neural-network policy trained with PPO in [mjlab](https://github.com/mujocolab/mjlab), with 2,048 robots simulated in parallel on a laptop GPU.
 
-Both run on the same Go2 model, take the same keyboard velocity commands, and are tested with the same measured pushes.
-
-![MPC (left) vs RL (right)](media/Go2_MPC_vs_RL.gif)
+Both run on the same Go2 model, take the same keyboard velocity commands, and are tested with measured 100 N pushes.
 
 ---
 
@@ -16,17 +18,27 @@ Both run on the same Go2 model, take the same keyboard velocity commands, and ar
 | | MPC (model-based) | RL (learning-based) |
 |---|---|---|
 | Time to a walking robot | ~3 days to learn, derive and implement | ~2 hours, including about 1 hour of training |
-| Standing still | keeps stepping in place while the gait scheduler runs (a stand mode with all feet planted is available) | stands calmly |
-| Measured push test (100 N for 0.2 s, applied from the keyboard) | **stayed up** | **knocked over** (first policy) |
+| Standing still | keeps stepping in place while the gait scheduler runs (a stand mode with all feet planted is available) | stands calmly with all feet planted |
+| Push test: 100 N, 0.2 s taps | recovered from every one | recovered from every one |
+| Push test: longest push survived | **0.98 s** (fell during a 1.43 s push) | 0.40 s (fell during a 0.76 s push) |
+| Body tilt while recovering (before the final push) | up to 26° | up to 18° |
 | Interpretability | every torque can be traced to the model and the optimization | a black box that works |
 
-**Push recovery:** with identical, measured pushes, the MPC was the more robust controller. The first RL policy had been trained with mjlab's default random pushes, which change the robot's speed by at most 0.5 m/s. A 100 N, 0.2 s push on the 15 kg Go2 is about 1.3 m/s, well outside what the policy saw in training, so it fell. The MPC has no training distribution: it reacts through its physics model, so it handles pushes it has never "seen". A second RL policy, trained with pushes up to 1.5 m/s, is in progress (see [Training with stronger pushes](#training-with-stronger-pushes)).
+### Push tests, synced with the data
 
-Example push plots (force applied, body tilt, height, velocity vs command, yaw rate):
+Each GIF shows the screen recording next to the logged data, starting at the first push and playing in simulation time. Red bands are pushes of 100 N applied from the keyboard (F8/F9/F11/F12). A tap lasts 0.2 s; holding the key down makes the push longer. The video and the CSV log were aligned by matching the robot's motion in the recording to the logged velocities (to within about 0.1 s); nothing in the plots is interpolated or edited.
 
-| MPC | RL |
-|---|---|
-| ![MPC push plot](media/MPC_push.png) | ![RL push plot](media/RL_push.png) |
+**MPC**: 23 pushes, 10.6 s of total push time. It recovered from pushes up to 0.98 s long and fell during a 1.43 s push.
+
+![MPC push test](media/MPC_push_test_synced.gif)
+
+**RL**: 15 pushes, 4.0 s of total push time. It recovered from every push up to 0.40 s long and fell during a 0.76 s push that came right after two quick taps.
+
+![RL push test](media/RL_push_test_synced.gif)
+
+**What this shows:** both controllers shrug off short 100 N taps. The RL policy reacts more calmly (smaller tilt, no stepping when undisturbed), while the MPC kept its balance under longer, sustained pushes. The MPC has no training distribution: it reacts through its physics model, so it can handle disturbances it was never tuned for. The RL policy is only as robust as the pushes it saw in training. The first policy, trained with mjlab's default pushes (speed changes up to 0.5 m/s), fell from a single 0.2 s tap; the policy tested here was retrained with pushes up to 1.5 m/s (see [Training with stronger pushes](#training-with-stronger-pushes)).
+
+These are single hand-driven runs, not a controlled benchmark: the pushes were applied by hand, so their timing and direction differ between the two tests.
 
 ---
 
@@ -83,12 +95,17 @@ Measured in headless simulation: forward speed 0.44–0.48 m/s for a 0.5 m/s com
 - **Framework:** mjlab (MuJoCo Warp on the GPU), PPO via RSL-RL.
 - **Task:** mjlab's Go1 flat-ground velocity-tracking task with the robot swapped for the Go2 (same rewards and randomization), plus full collision geometry.
 - **Policy:** 48 inputs (body velocity, angular velocity, gravity direction, joint angles and velocities, previous action, velocity command) → 12 joint-angle targets, tracked by PD motors. Runs at 50 Hz; physics at 200 Hz.
+
+![Trained RL policy running in mjlab](media/Go2_RL_policy_mjlab.gif)
+
+*The trained policy running in mjlab with 16 parallel robots.*
+
 - **Training:** 2,048 parallel robots; about 2.4 s per iteration on an RTX 4070 laptop GPU, so 1,500 iterations took about an hour.
 - **Playback:** `rl_go2_play.py` loads the policy and the exact compiled model from mjlab, then runs everything in plain MuJoCo, which is much faster for a single robot. Its observations and physics were checked against mjlab's to about 1e-7.
 
 ### Training with stronger pushes
 
-`rl/go2_task/env_cfgs.py` raises the random training pushes to a speed change of up to **1.5 m/s** (from mjlab's 0.5 m/s), every 2–4 s, so that the 100 N keyboard push is inside the training range. Results will be added here.
+`rl/go2_task/env_cfgs.py` raises the random training pushes to a speed change of up to **1.5 m/s** (from mjlab's 0.5 m/s), every 2–4 s, so that the 100 N keyboard push is inside the training range. With this policy the robot went from falling after a single 0.2 s tap to recovering from repeated taps and pushes up to 0.40 s (see [Push tests](#push-tests-synced-with-the-data)).
 
 ---
 
