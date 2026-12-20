@@ -1,0 +1,24 @@
+# Python
+__pycache__/
+*.pyc
+
+# Virtual environments
+.venv/
+venv/
+mj_env/
+
+# Downloaded robot models (see README, Setup step 1)
+mujoco_menagerie/
+
+# Training output: keep only selected checkpoints in policies/
+logs/
+logs_*/
+outputs/
+wandb/
+
+# Push-test logs (copy the ones you want to show into media/)
+push_logs/
+
+# MuJoCo / Windows clutter
+MUJOCO_LOG.TXT
+*Zone.Identifier
